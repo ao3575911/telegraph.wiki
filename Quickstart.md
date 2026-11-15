@@ -6,7 +6,8 @@ Telegram. Every command below is run by CI ([`docs/demo/quickstart.sh`](https://
 ## Install
 
 ```sh
-go install github.com/ao3575911/telegraph/cmd/telegraph@latest   # needs Go 1.22+
+curl -fsSL https://raw.githubusercontent.com/ao3575911/telegraph/main/scripts/install.sh | sh  # no Go needed
+# or: go install github.com/ao3575911/telegraph/cmd/telegraph@v0.2.2
 telegraph version
 ```
 
@@ -36,7 +37,6 @@ gossip                                                 # publish and merge
 ## Checkpoint and verify
 
 ```sh
-sleep 1                                     # checkpoints cover earlier seconds
 alice checkpoint; bob checkpoint; carol checkpoint  # leader issues, others co-sign
 gossip
 carol verify alice@nym                      # ✓ ATTESTED by checkpoint …
@@ -71,9 +71,36 @@ carol resolve alice@nym         # owner is now bob's key
 
 ```sh
 export TELEGRAPH_BOTS=<token> TELEGRAPH_CHANNELS=@yourchannel  # replaces TELEGRAPH_BUS
-telegraph sync --serve           # gossip, heartbeat, checkpoint, answer /dump
+telegraph sync --serve --genesis # first node of a new network: no pin exists yet
+telegraph sync --serve           # gossip, heartbeat, checkpoint, answer /dump and DMs
 telegraph pin                    # share this hash out of band
 telegraph init && telegraph sync --pin <hash>   # a new node bootstraps from it
 ```
 
-The Telegram transport is not exercised by CI.
+CI tests the Telegram client against a fake Bot API, not a live bot.
+
+## Register a handle
+
+From Telegram, in a private chat with a node's bot that runs with
+`--bot-register` (or `TELEGRAPH_BOT_REGISTER=1`):
+
+```text
+/register adz                  # adz@nym, DID did:tg:<your Telegram user id>
+/register adz did:key:z6Mk…    # adz@nym with your own DID
+/revoke adz
+```
+
+The node signs the entry with its own key and gossips it, so `adz@nym`
+resolves on every node. That is custodial: the node's key owns the handle,
+and the node lets only your Telegram account change or revoke it. Names are
+1–32 characters of `a-z 0-9 _ . -`.
+
+From the CLI, the handle is owned by your own key:
+
+```sh
+telegraph init
+telegraph register --handle adz@nym --did did:key:adz
+telegraph sync            # publish it (needs TELEGRAPH_BOTS and TELEGRAPH_CHANNELS)
+```
+
+Until you `sync`, it is only in your local log.
