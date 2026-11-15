@@ -15,12 +15,16 @@ reject mismatches, forks and gaps.
 
 **How does a new node know which history is real?**
 It is given a checkpoint hash (a pin) out of band and accepts a peer's dump
-only if it contains that checkpoint.
+only if it contains that checkpoint. The check is mandatory: `sync`
+refuses to merge gossip until the local log verifies against a pin, even
+if you registered a handle first.
 
 **How do I start a brand-new network?**
 There is no pin until the first checkpoint, so the first nodes run
-`telegraph sync --genesis`. After the first checkpoint, `telegraph pin`
-prints the pin to share.
+`telegraph sync --genesis`. Nodes on the first checkpoint's committee pin
+it automatically; `telegraph pin` prints the pin to share. A node that
+sees a checkpoint it is not on the committee of refuses `--genesis` and
+needs the pin.
 
 **What if the checkpoint leader goes offline?**
 The second committee member issues after the leader is an hour overdue,
@@ -71,8 +75,10 @@ there.
 **How do I install without Go?**
 `curl -fsSL https://raw.githubusercontent.com/ao3575911/telegraph/main/scripts/install.sh | sh`
 downloads the release for your OS, checks its SHA-256 and installs it to
-`~/.local/bin`. With Go, pin the version (`@v0.2.3`): `@latest` can lag
-behind a new tag on the module proxy.
+`~/.local/bin`. With Go, `go install …/cmd/telegraph@latest` takes the
+newest tag (the module proxy can take a little while to see a brand-new
+one); pin a version such as `@v0.3.1` for a reproducible install. Every
+node of a network must run a compatible version.
 
 **Can a swap leave one side without a handle?**
 Not if both sides sync before their locks expire. The responder's lock

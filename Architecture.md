@@ -25,9 +25,14 @@ handle. From then on only the owner's own register (to change the DID),
 revoke or lock counts; registers, revokes and locks from any other key are
 void. A revoke by the owner frees the handle for the next register. A swap
 moves ownership to the claimant, after which the same rule applies to the
-new owner. Because past timestamps are never rejected, a node also refuses
-to admit a register from another key dated at or before the current
-owner's tenure began (a backdated takeover); later ones are kept but void.
+new owner. Nodes admit every verifiable entry whatever they already hold
+(refusing by arrival order made two nodes that registered the same handle
+before syncing keep different logs forever), so concurrent registers are
+settled by the fold alone: the earliest wins. Because past timestamps are
+never rejected, a trusted checkpoint (two or more committee signatures,
+naming chain heads) makes the registers it covers final: an uncovered
+register from another key dated at or before a final one is void, whether
+it was concurrent and arrived late or was backdated to take the handle.
 0.2.x nodes still resolve last-writer-wins, so every node must run 0.3.0.
 The store persists entries in `TELEGRAPH_HOME/data.json` (written through a
 temporary file, fsync and rename) and tracks which local entries still need
@@ -48,7 +53,10 @@ before the checkpoint) rather than breaking the root. Checkpoints without
 - **Committee.** The target is `sha256("telegraph/cp/<root>/<count>")`. The
   three issuer keys closest to the target by symmetric ring distance form
   the committee, so it rotates with the log and cannot be chosen by any one
-  issuer.
+  issuer. Issuers are the keys that signed a log entry and
+  are on the `TELEGRAPH_COMMITTEE` allowlist (required over Telegram since
+  0.3.1, identical on every node). A checkpoint naming or signed by an unlisted key
+  verifies as `ErrOffCommittee`: kept for chain continuity, never attests.
 - **Quorum.** The closest member (the leader) issues; the others co-sign
   when they sync. If the leader is offline, the second member issues once
   the oldest uncheckpointed entry is `Interval` (6 h) + 1 h old, and the
@@ -57,10 +65,16 @@ before the checkpoint) rather than breaking the root. Checkpoints without
 - **Audit.** `telegraph audit` recomputes the root and count, checks the
   committee and signatures, and walks the checkpoint chain for forks and
   gaps.
-- **Pins.** A new node trusts only a checkpoint hash shared out of band
-  (`sync --pin`). A dump that does not contain it is rejected as a whole.
-  Nodes of a brand-new network, before any checkpoint exists, use
-  `sync --genesis` instead.
+- **Pins.** A node trusts only a checkpoint hash shared out of band
+  (`sync --pin`). Every `sync` first checks the log against the pin
+  (`checkpoint.CheckTrust`): a store holding only its own entries
+  bootstraps, and a dump that does not contain the pin is rejected as a
+  whole; a store that holds other nodes' entries must already contain the
+  pinned, quorate checkpoint and audit clean, or the sync stops. Nodes of
+  a brand-new network, before any checkpoint exists, use `sync --genesis`;
+  their poll windows are staged, and discarded if they carry a checkpoint
+  whose committee the node is not on. `--insecure-skip-pin` disables the
+  check, loudly.
   `pin --rotate` advances the pin to the latest quorum-verified checkpoint.
 
 ## Swaps and cards (`internal/handshake`)
